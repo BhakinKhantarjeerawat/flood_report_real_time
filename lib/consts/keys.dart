@@ -1,0 +1,2 @@
+const supabaseURL = "https://ispiwepfaizfmharlwtz.supabase.co";
+const supabaseAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlzcGl3ZXBmYWl6Zm1oYXJsd3R6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTczMzgwMjksImV4cCI6MjA3MjkxNDAyOX0.fPaYbsSskeQK0D5lRL1KkaSfWPJydLm9fdDrI0Ztjf8";
