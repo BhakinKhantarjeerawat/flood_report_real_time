@@ -1,3 +1,4 @@
+import 'package:flood_report_real_time/providers/current_location_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:location/location.dart';
@@ -5,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../models/flood.dart';
 import '../providers/flood_provider.dart';
 import '../providers/user_provider.dart';
+import '../providers/location_provider.dart';
 
 class FloodReportScreen extends ConsumerStatefulWidget {
   const FloodReportScreen({super.key});
@@ -17,8 +19,6 @@ class _FloodReportScreenState extends ConsumerState<FloodReportScreen> {
   final _formKey = GlobalKey<FormState>();
   String _selectedSeverity = 'passable';
   bool _isLoading = false;
-  LocationData? _currentLocation;
-  String? _locationError;
 
   final List<Map<String, dynamic>> _severityOptions = [
     {
@@ -44,65 +44,6 @@ class _FloodReportScreenState extends ConsumerState<FloodReportScreen> {
     },
   ];
 
-  @override
-  void initState() {
-    super.initState();
-    _getCurrentLocation();
-  }
-
-  Future<void> _getCurrentLocation() async {
-    try {
-      setState(() {
-        _isLoading = true;
-        _locationError = null;
-      });
-
-      final location = Location();
-      
-      // Check if location service is enabled
-      bool serviceEnabled = await location.serviceEnabled();
-      if (!serviceEnabled) {
-        serviceEnabled = await location.requestService();
-        if (!serviceEnabled) {
-          setState(() {
-            _locationError = 'Location service is disabled. Please enable location services in settings.';
-            _isLoading = false;
-          });
-          return;
-        }
-      }
-
-      // Check permissions
-      PermissionStatus permissionGranted = await location.hasPermission();
-      if (permissionGranted == PermissionStatus.denied) {
-        permissionGranted = await location.requestPermission();
-        if (permissionGranted != PermissionStatus.granted) {
-          setState(() {
-            _locationError = 'Location permission denied. Please allow location access to report floods.';
-            _isLoading = false;
-          });
-          return;
-        }
-      }
-
-      // Get current location with timeout
-      _currentLocation = await location.getLocation().timeout(
-        const Duration(seconds: 10),
-        onTimeout: () {
-          throw Exception('Location request timed out');
-        },
-      );
-      
-      setState(() {
-        _isLoading = false;
-      });
-    } catch (e) {
-      setState(() {
-        _locationError = 'Failed to get location: ${e.toString()}';
-        _isLoading = false;
-      });
-    }
-  }
 
   void _showManualLocationDialog() {
     final latController = TextEditingController();
@@ -121,7 +62,7 @@ class _FloodReportScreenState extends ConsumerState<FloodReportScreen> {
                 labelText: 'Latitude',
                 hintText: 'e.g., 13.7563',
               ),
-              keyboardType: TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
             ),
             const SizedBox(height: 16),
             TextField(
@@ -130,7 +71,7 @@ class _FloodReportScreenState extends ConsumerState<FloodReportScreen> {
                 labelText: 'Longitude',
                 hintText: 'e.g., 100.5018',
               ),
-              keyboardType: TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
             ),
           ],
         ),
@@ -145,13 +86,13 @@ class _FloodReportScreenState extends ConsumerState<FloodReportScreen> {
               final lng = double.tryParse(lngController.text);
               
               if (lat != null && lng != null) {
-                setState(() {
-                  _currentLocation = LocationData.fromMap({
-                    'latitude': lat,
-                    'longitude': lng,
-                  });
-                  _locationError = null;
+                // Create a mock LocationData for manual entry
+                final mockLocationData = LocationData.fromMap({
+                  'latitude': lat,
+                  'longitude': lng,
                 });
+                // Update the location provider with manual data
+                ref.read(currentLocationControllerProvider.notifier).setManualLocation( latitude: lat, longitude: lng);
                 Navigator.of(context).pop();
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -171,10 +112,14 @@ class _FloodReportScreenState extends ConsumerState<FloodReportScreen> {
 
   Future<void> _submitReport() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_currentLocation == null) {
+    
+    final locationAsync = ref.read(currentLocationControllerProvider);
+    final locationData = locationAsync.value;
+    
+    if (locationData == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please wait for location to be determined'),
+          content: Text('Please wait for location to be determined or enter location manually'),
           backgroundColor: Colors.red,
         ),
       );
@@ -193,13 +138,15 @@ class _FloodReportScreenState extends ConsumerState<FloodReportScreen> {
         throw Exception('User not authenticated');
       }
 
+      final now = DateTime.now();
       final flood = Flood(
         id: const Uuid().v4(),
         userId: user.id,
-        lat: _currentLocation!.latitude!,
-        lng: _currentLocation!.longitude!,
+        lat: locationData.latitude!,
+        lng: locationData.longitude!,
         severity: _selectedSeverity,
-        createdAt: DateTime.now(),
+        createdAt: now,
+        expiresAt: now.add(const Duration(hours: 6)), // Expires in 6 hours
         confirms: 0,
         status: 'active',
       );
@@ -235,6 +182,8 @@ class _FloodReportScreenState extends ConsumerState<FloodReportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final locationAsync = ref.watch(currentLocationControllerProvider);
+    
     return Scaffold(
       appBar: AppBar(
         title: const Text('Report Flood'),
@@ -267,35 +216,49 @@ class _FloodReportScreenState extends ConsumerState<FloodReportScreen> {
                             ),
                           ),
                           const Spacer(),
-                          if (_isLoading)
-                            const SizedBox(
+                          locationAsync.when(
+                            data: (location) => location != null 
+                                ? const Icon(Icons.check_circle, color: Colors.green)
+                                : const Icon(Icons.location_off, color: Colors.red),
+                            loading: () => const SizedBox(
                               width: 20,
                               height: 20,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             ),
+                            error: (_, __) => const Icon(Icons.error, color: Colors.red),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 8),
-                      if (_currentLocation != null)
-                        Text(
-                          'Lat: ${_currentLocation!.latitude!.toStringAsFixed(6)}\nLng: ${_currentLocation!.longitude!.toStringAsFixed(6)}',
-                          style: const TextStyle(color: Colors.grey),
-                        )
-                      else if (_locationError != null)
-                        Text(
-                          _locationError!,
-                          style: const TextStyle(color: Colors.red),
-                        )
-                      else
-                        const Text(
+                      locationAsync.when(
+                        data: (locationData) {
+                          if (locationData != null) {
+                            return Text(
+                              'Lat: ${locationData.latitude!.toStringAsFixed(6)}\nLng: ${locationData.longitude!.toStringAsFixed(6)}',
+                              style: const TextStyle(color: Colors.grey),
+                            );
+                          }
+                          return const Text(
+                            'Location not available',
+                            style: TextStyle(color: Colors.red),
+                          );
+                        },
+                        loading: () => const Text(
                           'Getting your location...',
                           style: TextStyle(color: Colors.grey),
                         ),
+                        error: (error, _) => Text(
+                          'Location error: ${error.toString().length > 50 ? error.toString().substring(0, 50) + '...' : error.toString()}',
+                          style: const TextStyle(color: Colors.red),
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       Row(
                         children: [
                           TextButton.icon(
-                            onPressed: _getCurrentLocation,
+                            onPressed: () {
+                              ref.read(currentLocationControllerProvider.notifier).refreshLocation();
+                            },
                             icon: const Icon(Icons.refresh),
                             label: const Text('Refresh Location'),
                           ),

@@ -5,7 +5,7 @@ class Flood extends Equatable {
   List<Object?> get props => [id, userId, lat, lng, severity,
   //  depthCm, note, photoUrls, 
    createdAt, 
-  //  expiresAt, 
+   expiresAt, 
    confirms, 
   //  flags, 
    status];
@@ -19,7 +19,7 @@ class Flood extends Equatable {
   // final String? note;
   // final List<String> photoUrls;
   final DateTime createdAt;
-  // final DateTime expiresAt; // e.g., createdAt + 6 hours
+  final DateTime expiresAt; // e.g., createdAt + 6 hours
   final int confirms;
   // final int flags;
   final String status;   // "active" | "resolved"
@@ -34,7 +34,7 @@ class Flood extends Equatable {
     // this.note,
     // this.photoUrls = const [],
     required this.createdAt,
-    // required this.expiresAt,
+    required this.expiresAt,
     this.confirms = 0,
     // this.flags = 0,
     this.status = "active",
@@ -50,7 +50,7 @@ class Flood extends Equatable {
     // 'note': note,
     // 'photo_urls': photoUrls,
     'created_at': createdAt.toIso8601String(),
-    // 'expires_at': expiresAt.toIso8601String(),
+    'expires_at': expiresAt.toIso8601String(),
     'confirms': confirms,
     // 'flags': flags,
     'status': status,
@@ -70,9 +70,9 @@ class Flood extends Equatable {
     createdAt: m['created_at'] != null 
         ? DateTime.parse(m['created_at']).toLocal()
         : DateTime.now(), // Handle ISO string format
-    // expiresAt: m['expires_at'] != null 
-    //     ? DateTime.parse(m['expires_at']).toLocal()
-    //     : DateTime.now().add(const Duration(hours: 6)), // Handle ISO string format
+    expiresAt: m['expires_at'] != null 
+        ? DateTime.parse(m['expires_at']).toLocal()
+        : DateTime.now().add(const Duration(hours: 6)), // Handle ISO string format
     confirms: (m['confirms'] ?? 0) as int,
     // flags: (m['flags'] ?? 0) as int,
     status: m['status'] ?? "active",
@@ -106,7 +106,7 @@ class Flood extends Equatable {
       // note: note ?? this.note,
       // photoUrls: photoUrls ?? this.photoUrls,
       createdAt: createdAt ?? this.createdAt,
-      // expiresAt: expiresAt ?? this.expiresAt,
+      expiresAt: expiresAt ?? this.expiresAt,
       confirms: confirms ?? this.confirms,
       // flags: flags ?? this.flags,
       status: status ?? this.status,

@@ -23,11 +23,17 @@ class FloodNotifier extends StateNotifier<AsyncValue<List<Flood>>> {
           .select()
           .order('created_at', ascending: false);
 
-      final floods = (response as List)
+      final allFloods = (response as List)
           .map((data) => Flood.fromMap(data))
           .toList();
 
-      state = AsyncValue.data(floods);
+      // Filter out expired floods
+      final now = DateTime.now();
+      final activeFloods = allFloods.where((flood) => 
+        flood.status == 'active' && flood.expiresAt.isAfter(now)
+      ).toList();
+
+      state = AsyncValue.data(activeFloods);
     } catch (error, stackTrace) {
       state = AsyncValue.error(error, stackTrace);
     }
@@ -39,8 +45,15 @@ class FloodNotifier extends StateNotifier<AsyncValue<List<Flood>>> {
         .stream(primaryKey: ['id'])
         .listen((data) {
       if (data.isNotEmpty) {
-        final floods = data.map((item) => Flood.fromMap(item)).toList();
-        state = AsyncValue.data(floods);
+        final allFloods = data.map((item) => Flood.fromMap(item)).toList();
+        
+        // Filter out expired floods
+        final now = DateTime.now();
+        final activeFloods = allFloods.where((flood) => 
+          flood.status == 'active' && flood.expiresAt.isAfter(now)
+        ).toList();
+        
+        state = AsyncValue.data(activeFloods);
       }
     });
   }
